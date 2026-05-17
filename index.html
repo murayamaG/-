@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>会議室予約システム - 視認性向上版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            height: 100vh;
+            overflow: hidden;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .himekuri-flip {
+            animation: flip 0.6s cubic-bezier(0.455, 0.03, 0.515, 0.955);
+            transform-style: preserve-3d;
+        }
+        @keyframes flip {
+            0% { transform: rotateX(0deg); opacity: 1; }
+            50% { transform: rotateX(-90deg); opacity: 0.8; }
+            100% { transform: rotateX(0deg); opacity: 1; }
+        }
+        .booking-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            position: absolute;
+            left: 4px;
+            right: 4px;
+            top: 4px;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .booking-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px rgba(0,0,0,0.2);
+            filter: brightness(1.05);
+        }
+        .past-date-cell { background-color: #f1f5f9 !important; cursor: not-allowed !important; }
+        .past-booking { cursor: default !important; filter: grayscale(0.4); opacity: 0.8; }
+        @keyframes pulse-sync {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.7; }
+        }
+        .animate-sync { animation: pulse-sync 2s infinite; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="flex flex-col md:flex-row h-screen">
+
+    <aside class="w-full md:w-80 glass border-r-2 border-slate-300 flex flex-col h-full z-30 shadow-2xl">
+        <div class="p-6 flex-shrink-0">
+            <h1 class="text-2xl font-black text-blue-900 flex items-center gap-2 mb-2">
+                <span>🏢</span> 会議室予約
+            </h1>
+            <div id="digital-clock" class="text-sm font-bold text-slate-500 mb-6 bg-white/50 py-1 px-4 rounded-full inline-block border border-slate-200">
+                00:00:00
+            </div>
+
+            <div class="space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <button onclick="changeDate(-1)" class="p-3 hover:bg-white rounded-xl shadow-sm transition-all border-2 border-slate-200 active:scale-90 bg-white/50">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    </button>
+                    <input type="date" id="date-picker" onchange="setDate(this.value)" class="flex-1 p-2.5 rounded-xl border-2 border-slate-200 font-black text-center shadow-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                    <button onclick="changeDate(1)" class="p-3 hover:bg-white rounded-xl shadow-sm transition-all border-2 border-slate-200 active:scale-90 bg-white/50">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                </div>
+                <button onclick="goToToday()" class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-2xl shadow-lg shadow-blue-200 transition-all transform active:scale-95">
+                    今日を表示
+                </button>
+            </div>
+        </div>
+
+        <div class="flex-1 p-6 flex flex-col justify-end">
+            <div id="himekuri" class="bg-white rounded-3xl shadow-xl border-t-[10px] border-red-500 overflow-hidden text-center relative mb-6">
+                <div class="py-2 bg-red-50 text-red-600 font-black text-xs uppercase tracking-[0.2em]" id="himekuri-month">--</div>
+                <div class="py-6" id="himekuri-card">
+                    <div class="text-7xl font-black text-slate-800 leading-none mb-2 tracking-tighter" id="himekuri-day">--</div>
+                    <div class="text-lg font-bold text-slate-400" id="himekuri-weekday">--</div>
+                </div>
+                <div class="p-5 bg-slate-50 border-t-2 border-slate-100 min-h-[120px] flex flex-col justify-center text-center">
+                    <div class="text-[10px] font-black text-slate-400 mb-2 tracking-widest uppercase">Daily Tip</div>
+                    <div id="daily-word" class="text-sm font-black text-slate-600 leading-relaxed"></div>
+                </div>
+            </div>
+            
+            <div id="sync-status" class="flex items-center justify-center gap-2 mb-2 bg-white/80 py-2.5 rounded-2xl border-2 border-slate-200 shadow-sm">
+                <div class="w-2.5 h-2.5 rounded-full bg-slate-300" id="status-dot"></div>
+                <span class="text-[10px] text-slate-500 font-black uppercase tracking-widest" id="status-text">接続中...</span>
+            </div>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-full overflow-hidden bg-slate-50/50">
+        <div class="flex-1 overflow-auto relative" id="grid-container">
+            <div class="min-w-[1000px] h-fit flex flex-col p-4 pb-20">
+                <div class="grid grid-cols-[100px_1fr_1fr_1fr_1fr] rounded-t-3xl overflow-hidden border-b-4 border-slate-300 bg-white/90 backdrop-blur-md sticky top-0 z-40 shadow-sm">
+                    <div class="p-4 flex items-center justify-center font-black text-black text-xs uppercase tracking-widest border-r-2 border-slate-200">TIME</div>
+                    <div class="p-4 text-center font-black text-black border-r-2 border-slate-200">1F 打合せ室</div>
+                    <div class="p-4 text-center font-black text-black border-r-2 border-slate-200">2F 小会議室</div>
+                    <div class="p-4 text-center font-black text-black border-r-2 border-slate-200">2F 大会議室</div>
+                    <div class="p-4 text-center font-black text-black">👑 VIP室</div>
+                </div>
+                <div id="reservation-grid" class="grid grid-cols-[100px_1fr_1fr_1fr_1fr] bg-white/50 rounded-b-3xl border-x-2 border-b-2 border-slate-300 overflow-hidden shadow-inner relative">
+                    <!-- JSで描画 -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div id="booking-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden transform transition-all scale-95 opacity-0" id="modal-content">
+            <div class="p-8 bg-slate-50 border-b-2 border-slate-100 flex justify-between items-center">
+                <h3 class="text-2xl font-black text-slate-800" id="modal-title">新規予約</h3>
+                <button onclick="closeBooking()" class="p-2 hover:bg-slate-200 rounded-full text-slate-400">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-8 space-y-5">
+                <div class="flex gap-4">
+                    <button onclick="selectType('internal')" id="btn-internal" class="flex-1 py-4 rounded-2xl border-2 font-black transition-all">社内</button>
+                    <button onclick="selectType('external')" id="btn-external" class="flex-1 py-4 rounded-2xl border-2 font-black transition-all">社外</button>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-black text-slate-400 mb-2">開始</label>
+                        <input type="text" id="start-time-display" readonly class="w-full p-4 bg-slate-100 rounded-2xl font-bold text-slate-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-black text-slate-400 mb-2">終了</label>
+                        <select id="end-time-select" class="w-full p-4 bg-white rounded-2xl border-2 border-slate-200 font-bold outline-none focus:border-blue-500"></select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-black text-slate-400 mb-2">予約者名</label>
+                    <input type="text" id="user-name" placeholder="氏名を入力" class="w-full p-5 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-white font-bold outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-black text-slate-400 mb-2">来客名/社名（任意）</label>
+                    <input type="text" id="visitor-name" placeholder="来客名・社名を入力" class="w-full p-5 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-white font-bold outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-black text-slate-400 mb-2">打合せ要件</label>
+                    <textarea id="meeting-desc" rows="3" placeholder="議題・メモを入力" class="w-full p-5 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-blue-500 focus:bg-white font-bold outline-none"></textarea>
+                </div>
+                
+                <div class="flex flex-col gap-3 pt-2">
+                    <button onclick="saveBooking()" id="btn-save" class="w-full py-5 bg-blue-600 text-white font-black text-lg rounded-[1.5rem] shadow-xl hover:bg-blue-700 active:scale-95 transition-all">予約を確定する</button>
+                    <button onclick="handleDeleteInModal()" id="btn-delete" class="w-full py-4 text-red-500 font-bold text-sm rounded-2xl hover:bg-red-50 hidden transition-all">この予約を削除する</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyC16GeAg27ZzFErhJysjywJ5XxxQs7Nf54",
+          authDomain: "room-app-c7d42.firebaseapp.com",
+          projectId: "room-app-c7d42",
+          storageBucket: "room-app-c7d42.firebasestorage.app",
+          messagingSenderId: "532651137324",
+          appId: "1:532651137324:web:e11a3bff7dbbc31aa17489"
+        };
+
+        const rooms = [
+            { id: 'room1', name: '1F 打合せ室' },
+            { id: 'room2', name: '2F 小会議室' },
+            { id: 'room3', name: '2F 大会議室' },
+            { id: 'room4', name: 'VIP室' }
+        ];
+
+        const timeSlots = [
+            { id: '0800', start: '08:00', end: '09:00', height: 82 },
+            { id: '0900', start: '09:00', end: '10:00', height: 82 },
+            { id: '1000', start: '10:00', end: '11:00', height: 82 },
+            { id: '1100', start: '11:00', end: '12:10', height: 82 },
+            { id: 'lunch', start: '12:10', end: '12:50', isRest: true, height: 40 },
+            { id: '1250', start: '12:50', end: '14:00', height: 82 },
+            { id: '1400', start: '14:00', end: '15:00', height: 82 },
+            { id: '1500', start: '15:00', end: '16:00', height: 82 },
+            { id: '1600', start: '16:00', end: '17:00', height: 82 }
+        ];
+
+        let db, bookings = {};
+        let isCloud = false;
+        let currentDate = new Date();
+        let activeRoom = '', activeSlot = '', currentType = 'internal';
+        let isEditMode = false;
+        let originalRange = null;
+
+        const getTodayDate = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+        const isPast = (date) => { const d = new Date(date); d.setHours(0, 0, 0, 0); return d < getTodayDate(); };
+
+        // 日本時間(ローカル時間)をベースに「YYYY-MM-DD」形式の文字列を返すヘルパー関数
+        const getLocalDateKey = (date) => {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        };
+
+        const init = async () => {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                const auth = getAuth(app);
+                await signInAnonymously(auth);
+                onSnapshot(collection(db, "room_bookings"), (snap) => {
+                    bookings = {};
+                    snap.forEach(doc => bookings[doc.id] = doc.data());
+                    isCloud = true;
+                    updateStatus("クラウド同期中", "bg-green-500");
+                    render();
+                });
+            } catch (e) {
+                const local = localStorage.getItem('room_app_local');
+                if (local) bookings = JSON.parse(local);
+                updateStatus("オフラインモード", "bg-amber-500");
+                render();
+            }
+        };
+
+        const render = () => {
+            const grid = document.getElementById('reservation-grid');
+            grid.innerHTML = '';
+            // 世界協定時(UTC)への自動変換を防ぎ、ローカル時間を正確にキーにする
+            const dateKey = getLocalDateKey(currentDate);
+            const isDatePast = isPast(currentDate);
+
+            // 祝日判定ロジック
+            const getHolidayName = (date) => {
+                const y = date.getFullYear();
+                const m = date.getMonth() + 1;
+                const d = date.getDate();
+                const w = date.getDay();
+                const nthWeek = Math.floor((d - 1) / 7) + 1;
+
+                // 固定祝日
+                if (m === 1 && d === 1) return "元日";
+                if (m === 2 && d === 11) return "建国記念の日";
+                if (m === 2 && d === 23) return "天皇誕生日";
+                if (m === 4 && d === 29) return "昭和の日";
+                if (m === 5 && d === 3) return "憲法記念日";
+                if (m === 5 && d === 4) return "みどりの日";
+                if (m === 5 && d === 5) return "こどもの日";
+                if (m === 8 && d === 11) return "山の日";
+                if (m === 11 && d === 3) return "文化の日";
+                if (m === 11 && d === 23) return "勤労感謝の日";
+
+                // ハッピーマンデー
+                if (m === 1 && w === 1 && nthWeek === 2) return "成人の日";
+                if (m === 7 && w === 1 && nthWeek === 3) return "海の日";
+                if (m === 9 && w === 1 && nthWeek === 3) return "敬老の日";
+                if (m === 10 && w === 1 && nthWeek === 2) return "スポーツの日";
+
+                // 春分・秋分 (簡易計算)
+                if (m === 3 && d === Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4))) return "春分の日";
+                if (m === 9 && d === Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4))) return "秋分の日";
+
+                // 振替休日 (日曜が祝日なら翌月曜が休み)
+                const yesterday = new Date(date);
+                yesterday.setDate(d - 1);
+                if (w === 1 && getHolidayName(yesterday)) return "振替休日";
+
+                return null;
+            };
+
+            const holidayName = getHolidayName(currentDate);
+            const isHoliday = !!holidayName;
+
+            // カレンダーUIの更新
+            const dayNames = ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"];
+            const monthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+            
+            const dow = currentDate.getDay();
+            const dayEl = document.getElementById('himekuri-day');
+            const weekdayEl = document.getElementById('himekuri-weekday');
+            const himekuriContainer = document.getElementById('himekuri');
+
+            // 祝日・土日の色分けロジック
+            let dateColorClass = 'text-slate-800'; 
+            let weekdayColorClass = 'text-slate-400';
+            let borderColor = 'border-slate-500';
+
+            if (isHoliday || dow === 0) { // 祝日または日曜日
+                dateColorClass = 'text-red-500';
+                weekdayColorClass = 'text-red-400';
+                borderColor = 'border-red-500';
+            } else if (dow === 6) { // 土曜日
+                dateColorClass = 'text-blue-500';
+                weekdayColorClass = 'text-blue-400';
+                borderColor = 'border-blue-500';
+            }
+
+            dayEl.textContent = currentDate.getDate();
+            dayEl.className = `text-7xl font-black leading-none mb-2 tracking-tighter ${dateColorClass}`;
+            
+            weekdayEl.textContent = isHoliday ? holidayName : dayNames[dow];
+            weekdayEl.className = `text-lg font-bold ${weekdayColorClass}`;
+            
+            himekuriContainer.style.borderTopColor = (isHoliday || dow === 0) ? '#ef4444' : (dow === 6 ? '#3b82f6' : '#64748b');
+
+            document.getElementById('himekuri-month').textContent = monthNames[currentDate.getMonth()];
+            document.getElementById('date-picker').value = dateKey;
+            
+            const getTip = (d) => {
+                const dow = d.getDay();
+                const mm = d.getMonth() + 1;
+                const dd = d.getDate();
+                if(mm === 1 && dd === 1) return "謹賀新年。新しい一年の始まりです。";
+                if(mm === 4 && dd === 1) return "新年度スタート！新しい環境を楽しもう。";
+                const tips = ["休日は心身のリフレッシュを大切に。","週の始まり。スムーズな滑り出しを！","効率重視でサクサク進めましょう。","週の折り返し。一息ついてリセット。","ラストスパート！集中力が高まる日。","一週間のまとめ。良い週末のために。","余裕を持って来週の計画を。"];
+                return tips[dow];
+            };
+            document.getElementById('daily-word').textContent = getTip(currentDate);
+
+            const renderedBookings = new Set();
+            // 休日・週末の判定
+            const isWeekendOrHoliday = isHoliday || dow === 0 || dow === 6;
+
+            timeSlots.forEach((slot, slotIdx) => {
+                const timeCell = document.createElement('div');
+                timeCell.style.height = `${slot.height}px`;
+                // 週末・祝日の場合は背景をより濃いグレーに設定
+                const timeCellBg = isWeekendOrHoliday ? 'bg-slate-200 text-black' : (slot.isRest ? 'bg-orange-50/50 text-orange-400' : 'bg-white');
+                timeCell.className = `flex items-center justify-center font-black text-black text-base border-r-2 border-b-2 border-slate-200 tracking-tight ${timeCellBg}`;
+                timeCell.textContent = slot.isRest ? '休憩' : slot.start;
+                grid.appendChild(timeCell);
+
+                rooms.forEach(room => {
+                    const id = `${dateKey}_${room.id}_${slot.id}`;
+                    const cell = document.createElement('div');
+                    const pastClass = (isDatePast && !slot.isRest) ? 'past-date-cell' : '';
+                    
+                    // 週末・祝日のメイングリッド背景色を一段階濃く調整
+                    const weekendGridBg = isWeekendOrHoliday ? 'bg-slate-200/60' : (slot.isRest ? 'bg-orange-50/30' : 'bg-white');
+                    
+                    cell.style.height = `${slot.height}px`;
+                    cell.className = `relative border-r-2 border-b-2 border-slate-200 ${pastClass} ${weekendGridBg} ${(!slot.isRest && !isDatePast) ? 'hover:bg-blue-50/50 cursor-pointer' : ''}`;
+                    
+                    if (!slot.isRest && !isDatePast) {
+                        cell.onclick = () => openBooking(room.id, slot.id);
+                    }
+
+                    if (bookings[id] && !renderedBookings.has(id)) {
+                        const b = bookings[id];
+                        if (b.startId === slot.id) {
+                            const card = document.createElement('div');
+                            const bookingPastClass = isDatePast ? 'past-booking' : '';
+                            let totalH = 0;
+                            let currentIdx = slotIdx;
+                            while (currentIdx < timeSlots.length) {
+                                const s = timeSlots[currentIdx];
+                                totalH += s.height;
+                                renderedBookings.add(`${dateKey}_${room.id}_${s.id}`);
+                                if (s.end === b.end) break;
+                                currentIdx++;
+                            }
+                            // 修正ポイント：来客名がある場合に表示するロジックを追加
+                            card.className = `booking-card rounded-xl p-2 text-black font-black z-30 shadow-md ${bookingPastClass} ${b.type === 'internal' ? 'bg-blue-300' : 'bg-orange-300'}`;
+                            card.style.height = `${totalH - 8}px`;
+                            
+                            const visitorDisplay = b.visitor ? `<span class="text-[12px] font-medium opacity-70 ml-1">(${b.visitor})</span>` : '';
+                            
+                            card.innerHTML = `
+                                <div class="flex flex-col h-full">
+                                    <div class="text-[15px] font-black leading-tight truncate mb-1 pr-1">${b.user}${visitorDisplay}</div>
+                                    <div class="flex-1 text-[13px] leading-[1.4] border-t border-black/10 pt-1 font-medium overflow-hidden">
+                                        <div class="line-clamp-2 md:line-clamp-3">${b.desc || '<span class="opacity-40 text-[11px]">（要件なし）</span>'}</div>
+                                    </div>
+                                </div>
+                            `;
+                            
+                            if (!isDatePast) {
+                                card.onclick = (e) => { e.stopPropagation(); openBooking(room.id, slot.id, b); };
+                            }
+                            cell.appendChild(card);
+                        }
+                    }
+                    grid.appendChild(cell);
+                });
+            });
+        };
+
+        window.openBooking = (rid, sid, existingData = null) => {
+            if (isPast(currentDate)) return;
+            activeRoom = rid; activeSlot = sid;
+            isEditMode = !!existingData;
+            
+            const slot = timeSlots.find(s => s.id === sid);
+            document.getElementById('start-time-display').value = slot.start;
+            document.getElementById('modal-title').textContent = isEditMode ? '予約の編集' : '新規予約';
+            document.getElementById('btn-save').textContent = isEditMode ? '変更を保存する' : '予約を確定する';
+            document.getElementById('btn-delete').classList.toggle('hidden', !isEditMode);
+
+            const endSelect = document.getElementById('end-time-select');
+            endSelect.innerHTML = '';
+            timeSlots.slice(timeSlots.indexOf(slot)).forEach(s => {
+                if (!s.isRest) {
+                    const opt = document.createElement('option');
+                    opt.value = s.end; opt.textContent = s.end;
+                    endSelect.appendChild(opt);
+                }
+            });
+
+            if (isEditMode) {
+                document.getElementById('user-name').value = existingData.user;
+                document.getElementById('visitor-name').value = existingData.visitor || '';
+                document.getElementById('meeting-desc').value = existingData.desc;
+                document.getElementById('end-time-select').value = existingData.end;
+                selectType(existingData.type);
+                originalRange = { startId: existingData.startId, end: existingData.end };
+            } else {
+                document.getElementById('user-name').value = '';
+                document.getElementById('visitor-name').value = '';
+                document.getElementById('meeting-desc').value = '';
+                selectType('internal');
+                originalRange = null;
+            }
+
+            document.getElementById('booking-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('modal-content').classList.remove('scale-95', 'opacity-0'), 10);
+        };
+
+        window.saveBooking = async () => {
+            const userInput = document.getElementById('user-name');
+            const visitorInput = document.getElementById('visitor-name');
+            const descInput = document.getElementById('meeting-desc');
+            
+            if (!userInput.value.trim()) {
+                userInput.classList.add('border-red-500', 'bg-red-50');
+                userInput.placeholder = "氏名の入力は必須です";
+                userInput.focus();
+                return;
+            }
+            
+            userInput.classList.remove('border-red-500', 'bg-red-50');
+            const dateKey = getLocalDateKey(currentDate);
+            const endVal = document.getElementById('end-time-select').value;
+            const newData = {
+                user: userInput.value,
+                visitor: visitorInput.value,
+                desc: descInput.value,
+                type: currentType,
+                startId: activeSlot,
+                end: endVal
+            };
+
+            if (isEditMode && originalRange) {
+                await deleteBookingRange(dateKey, activeRoom, originalRange.startId, originalRange.end);
+            }
+
+            let inRange = false;
+            for (const s of timeSlots) {
+                if (s.id === activeSlot) inRange = true;
+                if (inRange) {
+                    const targetId = `${dateKey}_${activeRoom}_${s.id}`;
+                    if (isCloud) await setDoc(doc(db, "room_bookings", targetId), newData);
+                    else bookings[targetId] = newData;
+                }
+                if (s.end === endVal) break;
+            }
+
+            if (!isCloud) localStorage.setItem('room_app_local', JSON.stringify(bookings));
+            
+            userInput.value = '';
+            visitorInput.value = '';
+            descInput.value = '';
+            closeBooking(); 
+            render();
+        };
+
+        const deleteBookingRange = async (date, rid, startId, endVal) => {
+            let inRange = false;
+            for (const s of timeSlots) {
+                if (s.id === startId) inRange = true;
+                if (inRange) {
+                    const targetId = `${date}_${rid}_${s.id}`;
+                    if (isCloud) await deleteDoc(doc(db, "room_bookings", targetId));
+                    else delete bookings[targetId];
+                }
+                if (s.end === endVal) break;
+            }
+        };
+
+        window.handleDeleteInModal = async () => {
+            const dateKey = getLocalDateKey(currentDate);
+            await deleteBookingRange(dateKey, activeRoom, originalRange.startId, originalRange.end);
+            if (!isCloud) localStorage.setItem('room_app_local', JSON.stringify(bookings));
+            closeBooking(); render();
+        };
+
+        window.closeBooking = () => {
+            document.getElementById('modal-content').classList.add('scale-95', 'opacity-0');
+            setTimeout(() => document.getElementById('booking-modal').classList.add('hidden'), 200);
+        };
+
+        window.changeDate = (n) => {
+            currentDate.setDate(currentDate.getDate() + n);
+            document.getElementById('himekuri').classList.add('himekuri-flip');
+            setTimeout(() => { document.getElementById('himekuri').classList.remove('himekuri-flip'); render(); }, 300);
+        };
+
+        window.setDate = (v) => { currentDate = new Date(v); render(); };
+        window.goToToday = () => { currentDate = new Date(); render(); };
+        window.selectType = (t) => {
+            currentType = t;
+            const isInt = t === 'internal';
+            document.getElementById('btn-internal').className = isInt ? 'flex-1 py-4 rounded-2xl border-2 border-blue-300 bg-blue-300 text-white font-black shadow-lg' : 'flex-1 py-4 rounded-2xl border-2 border-transparent bg-slate-100 text-slate-400 font-black opacity-50';
+            document.getElementById('btn-external').className = !isInt ? 'flex-1 py-4 rounded-2xl border-2 border-orange-300 bg-orange-300 text-white font-black shadow-lg' : 'flex-1 py-4 rounded-2xl border-2 border-transparent bg-slate-100 text-slate-400 font-black opacity-50';
+        };
+
+        const updateStatus = (text, colorClass) => {
+            const dot = document.getElementById('status-dot');
+            dot.className = `w-2.5 h-2.5 rounded-full ${colorClass} animate-sync`;
+            document.getElementById('status-text').textContent = text;
+        };
+
+        window.onload = () => {
+            init();
+            let lastDate = new Date().toDateString();
+            
+            setInterval(() => {
+                const now = new Date();
+                document.getElementById('digital-clock').textContent = now.toLocaleTimeString('ja-JP');
+                
+                // 日付が変わったら自動リロード
+                if (now.toDateString() !== lastDate) {
+                    lastDate = now.toDateString();
+                    currentDate = new Date();
+                    render();
+                }
+            }, 1000);
+        };
+    </script>
+</body>
+</html>
